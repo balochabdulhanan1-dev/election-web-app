@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Panel — Student Society Election Portal</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body class="page-enter heavy-motion">
+  <div class="ambient-bg" aria-hidden="true">
+    <span class="orb orb-1"></span>
+    <span class="orb orb-2"></span>
+    <span class="orb orb-3"></span>
+    <span class="grid-scanline"></span>
+  </div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-badge orbit-badge">🛡️</span>
+        <div>
+          <p class="eyebrow">Election Committee</p>
+          <h1 class="brand-title">Election Admin Panel</h1>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="{{ url_for('login') }}" class="nav-link">Student Login</a>
+        <a href="{{ url_for('results') }}" class="nav-link">Live Results</a>
+        <a href="{{ url_for('admin') }}" class="nav-link active">Admin</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-stack" role="status" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="flash-alert flash-{{ category }} toast-in">
+              <span class="flash-icon">{{ "✓" if category == "success" else "!" }}</span>
+              <span>{{ message }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% if not is_admin %}
+      <section class="voter-card admin-login-card heavy-card stagger-item">
+        <span class="pill shimmer-pill">Restricted Access</span>
+        <h2>Unlock Election Controls</h2>
+        <p class="muted-text">Enter the election committee passcode to manage candidates or reset ballot tallies.</p>
+
+        <form action="{{ url_for('admin') }}" method="POST" class="admin-form-grid">
+          <input type="hidden" name="action" value="login" />
+          <div class="input-group">
+            <label for="passcode">Admin Passcode <span class="req">*</span></label>
+            <input type="password" id="passcode" name="passcode" placeholder="Default: admin123" required />
+          </div>
+          <button type="submit" class="btn-primary heavy-btn">
+            <span class="btn-text">Unlock Panel</span>
+            <span class="btn-arrow" aria-hidden="true">→</span>
+          </button>
+        </form>
+      </section>
+    {% else %}
+      <section class="results-header floating-hero stagger-item">
+        <div>
+          <span class="pill shimmer-pill">Admin Controls Active</span>
+          <h2>Manage Candidates &amp; Ballots</h2>
+          <p>Add new nominees, remove withdrawn candidates, or reset votes for a fresh election round.</p>
+        </div>
+
+        <div class="admin-header-actions">
+          <form action="{{ url_for('admin') }}" method="POST" onsubmit="return confirm('Reset ALL votes and voter receipts to zero?');">
+            <input type="hidden" name="action" value="reset_votes" />
+            <button type="submit" class="btn-danger">Reset All Votes</button>
+          </form>
+
+          <form action="{{ url_for('admin') }}" method="POST">
+            <input type="hidden" name="action" value="logout" />
+            <button type="submit" class="btn-secondary">Lock Panel</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="voter-card heavy-card stagger-item">
+        <div class="voter-card-header">
+          <div>
+            <h3>Add New Candidate</h3>
+            <p>Create a candidate card under an existing or new society officer position.</p>
+          </div>
+          {% if summary %}
+            <span class="status-chip">{{ summary.total_voters }} unique voters</span>
+          {% endif %}
+        </div>
+
+        <form action="{{ url_for('admin') }}" method="POST" class="add-candidate-grid">
+          <input type="hidden" name="action" value="add_candidate" />
+
+          <div class="input-group">
+            <label for="position">Position <span class="req">*</span></label>
+            <input
+              type="text"
+              id="position"
+              name="position"
+              list="positionOptions"
+              placeholder="e.g., President"
+              required
+            />
+            <datalist id="positionOptions">
+              <option value="President"></option>
+              <option value="Vice President"></option>
+              <option value="General Secretary"></option>
+              <option value="Treasurer"></option>
+            </datalist>
+          </div>
+
+          <div class="input-group">
+            <label for="name">Candidate Name <span class="req">*</span></label>
+            <input type="text" id="name" name="name" placeholder="e.g., Sara Naveed" required />
+          </div>
+
+          <div class="input-group">
+            <label for="department">Department &amp; Year <span class="req">*</span></label>
+            <input type="text" id="department" name="department" placeholder="e.g., Data Science · 3rd Year" required />
+          </div>
+
+          <div class="input-group full-span">
+            <label for="manifesto">Manifesto / Key Pitch <span class="req">*</span></label>
+            <input
+              type="text"
+              id="manifesto"
+              name="manifesto"
+              placeholder="Short summary of goals and student initiatives"
+              required
+            />
+          </div>
+
+          <div class="full-span">
+            <button type="submit" class="btn-primary heavy-btn">
+              <span class="btn-text">+ Add Candidate</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="result-position-card stagger-item">
+        <div class="result-pos-top">
+          <div>
+            <span class="position-tag">Roster</span>
+            <h3>Registered Candidates ({{ candidates | length }})</h3>
+          </div>
+        </div>
+
+        {% if candidates %}
+          <div class="admin-roster-list">
+            {% for cand in candidates %}
+              <div class="admin-roster-item stagger-item">
+                <div>
+                  <div class="bar-candidate-info">
+                    <span class="position-tag">{{ cand.position }}</span>
+                    <strong class="cand-title">{{ cand.name }}</strong>
+                    <span class="cand-sub">({{ cand.department }})</span>
+                  </div>
+                  <p class="cand-manifesto">“{{ cand.manifesto }}”</p>
+                </div>
+
+                <div class="roster-actions">
+                  <span class="total-votes-pill">{{ cand.votes }} vote{{ "" if cand.votes == 1 else "s" }}</span>
+                  <form
+                    action="{{ url_for('admin') }}"
+                    method="POST"
+                    onsubmit="return confirm('Delete candidate {{ cand.name }}?');"
+                  >
+                    <input type="hidden" name="action" value="delete_candidate" />
+                    <input type="hidden" name="candidate_id" value="{{ cand.id }}" />
+                    <button type="submit" class="btn-danger-sm">Delete</button>
+                  </form>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="muted-text">No candidates registered yet. Add one above.</p>
+        {% endif %}
+      </section>
+    {% endif %}
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Student Society Officer Election &amp; Results Portal</span>
+      <a href="{{ url_for('login') }}">← Back to Student Portal</a>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

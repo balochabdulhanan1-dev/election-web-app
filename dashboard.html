@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Dashboard — Student Society Election Portal</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body class="page-enter heavy-motion">
+  <div class="ambient-bg" aria-hidden="true">
+    <span class="orb orb-1"></span>
+    <span class="orb orb-2"></span>
+    <span class="orb orb-3"></span>
+    <span class="grid-scanline"></span>
+  </div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-badge orbit-badge">🗳️</span>
+        <div>
+          <p class="eyebrow">{{ student.full_name }} · {{ student.student_id }}</p>
+          <h1 class="brand-title">Student Election Dashboard</h1>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="{{ url_for('dashboard') }}" class="nav-link active">Dashboard</a>
+        <a href="{{ url_for('results') }}" class="nav-link">Live Results</a>
+        <form action="{{ url_for('logout') }}" method="POST" class="inline-form">
+          <button type="submit" class="nav-logout-btn">Logout</button>
+        </form>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-stack" role="status" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="flash-alert flash-{{ category }} toast-in">
+              <span class="flash-icon">{{ "✓" if category == "success" else "!" }}</span>
+              <span>{{ message }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <section class="hero floating-hero stagger-item">
+      <div class="hero-top-row">
+        <div>
+          <span class="pill shimmer-pill">{{ election.status }} · {{ election.cycle }}</span>
+          <h2>{{ election.title }}</h2>
+          <p>
+            Explore candidate profiles and manifestos, cast <strong>one vote per position</strong>, and inspect your recorded ballot history anytime.
+          </p>
+        </div>
+
+        <div class="summary-stat glow-stat">
+          <span class="stat-label">Positions Voted</span>
+          <strong class="stat-value">{{ voted_positions | length }} / {{ positions | length }}</strong>
+        </div>
+      </div>
+
+      <div class="election-meta-grid">
+        <div class="meta-tile stagger-item">
+          <span class="meta-label">Voter Identity</span>
+          <strong>{{ student.full_name }} ({{ student.student_id }})</strong>
+          <small>{{ student.department }}</small>
+        </div>
+        <div class="meta-tile stagger-item">
+          <span class="meta-label">Voting Rule</span>
+          <strong>{{ election.rule }}</strong>
+          <small>Locked per position once submitted</small>
+        </div>
+        <div class="meta-tile stagger-item">
+          <span class="meta-label">Election Cycle</span>
+          <strong>{{ election.cycle }}</strong>
+          <small>Verified SQLite Ballot Ledger</small>
+        </div>
+      </div>
+    </section>
+
+    <section class="result-position-card stagger-item" id="myVotingSection">
+      <div class="result-pos-top">
+        <div>
+          <span class="position-tag">View Voting</span>
+          <h3>Your Cast Votes &amp; Receipts</h3>
+          <p class="muted-sub">Every position you have voted for is shown below with your receipt record.</p>
+        </div>
+        <span class="total-votes-pill">{{ voted_positions | length }} of {{ positions | length }} positions cast</span>
+      </div>
+
+      {% if voted_map %}
+        <div class="my-votes-grid">
+          {% for pos_name, vote_info in voted_map.items() %}
+            <div class="my-vote-card stagger-item">
+              <span class="position-tag">{{ pos_name }}</span>
+              <h4>{{ vote_info.candidate_name }}</h4>
+              <p class="cand-dept">{{ vote_info.department }}</p>
+              <small class="vote-time">Recorded: {{ vote_info.voted_at }}</small>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="muted-text">You have not cast any votes yet. Use the ballot below to vote for your preferred candidates.</p>
+      {% endif %}
+
+      {% if receipts %}
+        <div class="receipts-list">
+          {% for rec in receipts %}
+            <div class="receipt-row">
+              <div>
+                <strong>Receipt: {{ rec.receipt_code }}</strong>
+                <span class="cand-sub"> · {{ rec.submitted_at }}</span>
+              </div>
+              <div class="receipt-tags">
+                {% for item in rec.votes_list %}
+                  <span class="status-chip">{{ item.position }}: {{ item.candidate_name }}</span>
+                {% endfor %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="filter-bar stagger-item">
+      <div class="search-box">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input
+          type="search"
+          id="candidateSearch"
+          placeholder="Search candidate name, department, or manifesto..."
+          aria-label="Search candidates"
+        />
+      </div>
+
+      <div class="filter-chips" role="group" aria-label="Filter by position">
+        <button type="button" class="filter-chip active" data-filter="ALL">All Positions</button>
+        {% for position_name in positions.keys() %}
+          <button type="button" class="filter-chip" data-filter="{{ position_name }}">{{ position_name }}</button>
+        {% endfor %}
+      </div>
+    </section>
+
+    <p class="empty-filter-msg" id="emptyFilterMsg" hidden>
+      No candidates match your current search or position filter.
+    </p>
+
+    <form action="{{ url_for('submit_vote') }}" method="POST" id="ballotForm" class="ballot-form" novalidate>
+      <div class="voter-card-header ballot-banner stagger-item">
+        <div>
+          <h3>Candidate Profiles, Manifestos &amp; Ballot</h3>
+          <p>One student — one vote per position. Positions already voted are locked with your chosen candidate.</p>
+        </div>
+        <span class="status-chip" id="selectionCounter">0 new positions selected</span>
+      </div>
+
+      <small class="input-hint block-hint" id="formFeedback" aria-live="polite"></small>
+
+      {% for position_name, candidates in positions.items() %}
+        {% set pos_already_voted = position_name in voted_map %}
+        <section class="position-section stagger-item" data-position="{{ position_name }}">
+          <div class="section-heading position-header-flex">
+            <div>
+              <span class="position-tag">Position {{ loop.index }}</span>
+              <h3>{{ position_name }}</h3>
+              <p>Inspect each candidate profile and manifesto before casting your single vote for {{ position_name }}.</p>
+            </div>
+            {% if pos_already_voted %}
+              <span class="voted-lock-badge">Voted: {{ voted_map[position_name].candidate_name }}</span>
+            {% else %}
+              <span class="status-chip">Eligible to Vote</span>
+            {% endif %}
+          </div>
+
+          <div class="candidate-grid">
+            {% for cand in candidates %}
+              {% set input_id = "cand_" ~ cand.id %}
+              {% set is_chosen = pos_already_voted and (voted_map[position_name].candidate_id == cand.id) %}
+              <div
+                class="candidate-wrapper tilt-item stagger-item"
+                data-search="{{ (cand.name ~ ' ' ~ cand.department ~ ' ' ~ cand.manifesto ~ ' ' ~ position_name) | lower }}"
+              >
+                <input
+                  type="radio"
+                  class="candidate-radio"
+                  id="{{ input_id }}"
+                  name="position_{{ position_name }}"
+                  value="{{ cand.id }}"
+                  {% if pos_already_voted %}disabled{% endif %}
+                  {% if is_chosen %}checked{% endif %}
+                />
+                <label
+                  for="{{ input_id }}"
+                  class="candidate-card heavy-card {% if pos_already_voted %}is-locked{% endif %} {% if is_chosen %}is-chosen-vote{% endif %}"
+                >
+                  <div>
+                    <div class="card-top">
+                      <div>
+                        <span class="profile-tag">Candidate Profile</span>
+                        <h4 class="cand-name">{{ cand.name }}</h4>
+                        <p class="cand-dept">{{ cand.department }}</p>
+                      </div>
+                      <span class="select-indicator" aria-hidden="true">
+                        <span class="check-dot"></span>
+                      </span>
+                    </div>
+
+                    <div class="manifesto-box">
+                      <span class="manifesto-label">Manifesto</span>
+                      <p class="cand-manifesto">“{{ cand.manifesto }}”</p>
+                    </div>
+                  </div>
+
+                  <div class="card-footer">
+                    {% if is_chosen %}
+                      <span class="pick-label chosen-text">✓ Your Cast Vote</span>
+                    {% elif pos_already_voted %}
+                      <span class="pick-label">Position vote already cast</span>
+                    {% else %}
+                      <span class="pick-label">Select for {{ position_name }}</span>
+                    {% endif %}
+                  </div>
+                </label>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      {% endfor %}
+
+      {% if voted_positions | length < positions | length %}
+        <div class="submit-bar stagger-item">
+          <p class="submit-note">Your selected position votes will be permanently recorded under {{ student.student_id }}.</p>
+          <button type="submit" class="btn-primary heavy-btn" id="submitBtn">
+            <span class="btn-text">Submit My Votes</span>
+            <span class="btn-arrow" aria-hidden="true">→</span>
+          </button>
+        </div>
+      {% else %}
+        <div class="submit-bar stagger-item">
+          <p class="submit-note">You have cast your vote for all available positions in this election.</p>
+          <a href="{{ url_for('results') }}" class="btn-primary heavy-btn">
+            <span class="btn-text">View Live Results</span>
+            <span class="btn-arrow" aria-hidden="true">→</span>
+          </a>
+        </div>
+      {% endif %}
+    </form>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>{{ election.title }} · {{ election.rule }}</span>
+      <a href="{{ url_for('results') }}">View Live Results →</a>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

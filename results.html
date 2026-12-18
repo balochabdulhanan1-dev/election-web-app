@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Election Results &amp; Winners — Student Society Portal</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body class="page-enter heavy-motion">
+  <div class="ambient-bg" aria-hidden="true">
+    <span class="orb orb-1"></span>
+    <span class="orb orb-2"></span>
+    <span class="orb orb-3"></span>
+    <span class="grid-scanline"></span>
+  </div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-badge orbit-badge">📊</span>
+        <div>
+          <p class="eyebrow">Campus Student Society</p>
+          <h1 class="brand-title">Election Results &amp; Winners</h1>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        {% if logged_in_student %}
+          <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
+          <a href="{{ url_for('results') }}" class="nav-link active">Live Results</a>
+          <form action="{{ url_for('logout') }}" method="POST" class="inline-form">
+            <button type="submit" class="nav-logout-btn">Logout</button>
+          </form>
+        {% else %}
+          <a href="{{ url_for('login') }}" class="nav-link">Student Login</a>
+          <a href="{{ url_for('register') }}" class="nav-link">Register</a>
+          <a href="{{ url_for('results') }}" class="nav-link active">Live Results</a>
+          <a href="{{ url_for('admin') }}" class="nav-link">Admin</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-stack" role="status" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="flash-alert flash-{{ category }} toast-in">
+              <span class="flash-icon">{{ "✓" if category == "success" else "!" }}</span>
+              <span>{{ message }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <section class="results-header floating-hero stagger-item">
+      <div>
+        <span class="pill shimmer-pill">Official Election Standings</span>
+        <h2>Live Vote Tally &amp; Analytics</h2>
+        <p>Real-time position-wise vote counts, percentages, animated charts, and official winner announcements.</p>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="summary-stat glow-stat">
+          <span class="stat-label">Total Votes Cast</span>
+          <strong class="stat-value count-up" data-target="{{ summary.total_ballots_cast }}">0</strong>
+        </div>
+        <div class="summary-stat glow-stat">
+          <span class="stat-label">Unique Voters</span>
+          <strong class="stat-value count-up" data-target="{{ summary.total_voters }}">0</strong>
+        </div>
+        <div class="summary-stat glow-stat">
+          <span class="stat-label">Voter Turnout</span>
+          <strong class="stat-value">{{ summary.turnout_pct }}%</strong>
+        </div>
+      </div>
+    </section>
+
+    {% if summary.positions %}
+      <section class="winners-showcase stagger-item">
+        <div class="section-heading">
+          <span class="position-tag">Official Announcement</span>
+          <h3>Position-Wise Winners</h3>
+          <p>Automatically determined by highest verified vote count per officer position.</p>
+        </div>
+
+        <div class="winners-grid">
+          {% for group in summary.positions %}
+            <article class="winner-card heavy-card tilt-item stagger-item {% if group.winner %}has-winner champion-aura{% elif group.is_tie %}is-tie{% endif %}">
+              <div class="winner-card-top">
+                <span class="position-tag">{{ group.position }}</span>
+                <span class="winner-trophy trophy-bounce" aria-hidden="true">
+                  {% if group.winner %}🏆{% elif group.is_tie %}⚖️{% else %}⏳{% endif %}
+                </span>
+              </div>
+
+              {% if group.winner %}
+                <span class="winner-status-pill">Declared Leader / Winner</span>
+                <h4 class="winner-name">{{ group.winner.name }}</h4>
+                <p class="cand-dept">{{ group.winner.department }}</p>
+                <div class="winner-metrics">
+                  <span><strong>{{ group.winner.votes }}</strong> votes ({{ group.winner.percentage }}%)</span>
+                  <span>Lead margin: <strong>+{{ group.margin }}</strong></span>
+                </div>
+              {% elif group.is_tie %}
+                <span class="tie-status-pill">Tie Detected</span>
+                <h4 class="winner-name">{{ group.tie_names | join(" & ") }}</h4>
+                <p class="cand-dept">Equal votes — Runoff or additional votes needed</p>
+              {% else %}
+                <span class="pending-status-pill">Awaiting Votes</span>
+                <h4 class="winner-name">No Votes Cast Yet</h4>
+                <p class="cand-dept">Winner will appear once ballots are submitted</p>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {% for group in summary.positions %}
+      <section class="result-position-card stagger-item">
+        <div class="result-pos-top">
+          <div>
+            <span class="position-tag">Position {{ loop.index }}</span>
+            <h3>{{ group.position }} — Detailed Results</h3>
+          </div>
+          <span class="total-votes-pill">
+            {{ group.total_votes }} total {{ "vote" if group.total_votes == 1 else "votes" }}
+          </span>
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-card heavy-card">
+            <div class="chart-card-head">
+              <h4>Candidate Vote Comparison</h4>
+              <span class="cand-sub">Animated Bar Graph</span>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas
+                class="election-bar-chart"
+                data-position="{{ group.position }}"
+                data-labels='{{ group.candidates | map(attribute="name") | list | tojson }}'
+                data-votes='{{ group.candidates | map(attribute="votes") | list | tojson }}'
+              ></canvas>
+            </div>
+          </div>
+
+          <div class="chart-card heavy-card">
+            <div class="chart-card-head">
+              <h4>Vote Share (%)</h4>
+              <span class="cand-sub">Animated Doughnut Chart</span>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas
+                class="election-doughnut-chart"
+                data-position="{{ group.position }}"
+                data-labels='{{ group.candidates | map(attribute="name") | list | tojson }}'
+                data-percentages='{{ group.candidates | map(attribute="percentage") | list | tojson }}'
+              ></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="bars-list">
+          {% for cand in group.candidates %}
+            <div class="bar-row {% if cand.is_leader %}is-leader{% endif %}" data-cand-index="{{ loop.index0 }}">
+              <div class="bar-meta">
+                <div class="bar-candidate-info">
+                  <span class="rank-badge">#{{ loop.index }}</span>
+                  <span class="cand-title">{{ cand.name }}</span>
+                  <span class="cand-sub">{{ cand.department }}</span>
+                  {% if cand.is_leader %}
+                    <span class="leader-badge">
+                      {{ "Winner / Leading" if not group.is_tie else "Tied for 1st" }}
+                    </span>
+                  {% endif %}
+                </div>
+                <div class="bar-numbers">
+                  <span class="vote-count">
+                    {{ cand.votes }} {{ "vote" if cand.votes == 1 else "votes" }}
+                  </span>
+                  <strong class="pct-label">{{ cand.percentage }}%</strong>
+                </div>
+              </div>
+
+              <div
+                class="progress-track"
+                role="progressbar"
+                aria-valuenow="{{ cand.percentage }}"
+                aria-valuemin="0"
+                aria-valuemax="100"
+              >
+                <div
+                  class="progress-fill {% if cand.is_leader %}leader-fill{% endif %}"
+                  data-width="{{ cand.percentage }}"
+                ></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    {% endfor %}
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Student Society Officer Election &amp; Results Portal</span>
+      {% if logged_in_student %}
+        <a href="{{ url_for('dashboard') }}">← Back to Student Dashboard</a>
+      {% else %}
+        <a href="{{ url_for('login') }}">← Student Login</a>
+      {% endif %}
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
