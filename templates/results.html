@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Results - Election Portal</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <h1>Election Results <span class="status-pill">{{ status|upper }}</span></h1>
+      <div>
+        <a href="{{ url_for('dashboard') }}" class="btn">Dashboard</a>
+        <a href="{{ url_for('verify_receipt') }}" class="btn">Verify Receipt</a>
+        <a href="{{ url_for('export_results_csv') }}" class="btn">Download CSV</a>
+        <button id="themeToggle" type="button" class="btn">Dark Mode</button>
+      </div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="card">
+        <p>Total Votes Cast</p>
+        <h2><span data-count="{{ total_votes }}">{{ total_votes }}</span></h2>
+      </div>
+      <div class="card">
+        <p>Candidates</p>
+        <h2><span data-count="{{ results|length }}">{{ results|length }}</span></h2>
+      </div>
+      <div class="card">
+        <p>Election Status</p>
+        <h2>{{ status|upper }}</h2>
+      </div>
+    </div>
+
+    {% if results %}
+      <section class="podium-grid">
+        {% for r in results[:3] %}
+          {% set pct = ((r.votes / (total_votes or 1)) * 100) | round(1) %}
+          <article class="card podium-card rank-slot-{{ loop.index }}">
+            <div class="podium-top">
+              <span class="rank-badge rank-{{ loop.index }}">#{{ loop.index }}</span>
+              <span class="position-tag">{{ r.position }}</span>
+            </div>
+            <div class="podium-identity">
+              {% if r.photo %}
+                <img src="{{ url_for('static', filename='uploads/' + r.photo) }}" alt="{{ r.name }}" class="candidate-avatar">
+              {% else %}
+                <div class="candidate-avatar avatar-fallback">{{ r.name[:1]|upper }}</div>
+              {% endif %}
+              <div>
+                <h3>{{ r.name }}</h3>
+                <p class="meta-line">{{ r.roll_no }} • {{ r.semester }}</p>
+              </div>
+            </div>
+            <div class="podium-score">
+              <strong><span data-count="{{ r.votes }}">{{ r.votes }}</span> votes</strong>
+              <span>{{ pct }}% share</span>
+            </div>
+            <div class="vote-meter">
+              <div class="vote-meter-fill" data-fill="{{ pct }}%"></div>
+            </div>
+          </article>
+        {% endfor %}
+      </section>
+    {% endif %}
+
+    {% set positions = ['President', 'Vice President', 'General Secretary'] %}
+    {% for pos in positions %}
+      {% set group = results | selectattr('position', 'equalto', pos) | list %}
+      {% if group %}
+        <section class="card position-board">
+          <div class="board-header">
+            <h2>{{ pos }}</h2>
+            <span class="meta-line">Leader: <strong>{{ group[0].name }}</strong> ({{ group[0].votes }} votes)</span>
+          </div>
+
+          <div class="results-table-wrap">
+            <table class="results-table">
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Candidate</th>
+                  <th>Roll No / Sem</th>
+                  <th>Vote Share</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for r in group %}
+                  {% set pct = ((r.votes / (total_votes or 1)) * 100) | round(1) %}
+                  {% set gap = r.votes - group[0].votes %}
+                  <tr class="result-row {% if loop.first %}is-leader{% endif %}">
+                    <td>
+                      <span class="rank-badge rank-{{ loop.index }}">{{ loop.index }}</span>
+                    </td>
+                    <td>
+                      <div class="result-candidate">
+                        {% if r.photo %}
+                          <img src="{{ url_for('static', filename='uploads/' + r.photo) }}" alt="{{ r.name }}" class="table-avatar">
+                        {% else %}
+                          <span class="table-avatar avatar-fallback">{{ r.name[:1]|upper }}</span>
+                        {% endif %}
+                        <div>
+                          <strong>{{ r.name }}</strong>
+                          {% if loop.first %}
+                            <span class="leader-pill">Leading</span>
+                          {% else %}
+                            <span class="gap-text">{{ gap }} votes</span>
+                          {% endif %}
+                        </div>
+                      </div>
+                    </td>
+                    <td class="meta-line">{{ r.roll_no }} • {{ r.semester }}</td>
+                    <td class="vote-cell">
+                      <div class="vote-cell-top">
+                        <span>{{ pct }}%</span>
+                        <strong><span data-count="{{ r.votes }}">{{ r.votes }}</span> votes</strong>
+                      </div>
+                      <div class="vote-meter">
+                        <div class="vote-meter-fill" data-fill="{{ pct }}%"></div>
+                      </div>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      {% endif %}
+    {% endfor %}
+  </div>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

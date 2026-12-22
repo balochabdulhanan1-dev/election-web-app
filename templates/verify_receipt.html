@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Verify Receipt - Election Portal</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <h1>Verify Voting Receipt</h1>
+      <div>
+        <a href="{{ url_for('dashboard') }}" class="btn">Dashboard</a>
+        <a href="{{ url_for('results') }}" class="btn">Results</a>
+        <button id="themeToggle" type="button" class="btn">Dark Mode</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <p>Enter your receipt code (e.g. <strong>RCP-1-A4B9</strong>) to confirm your vote was recorded. For voter privacy, your chosen candidate is never shown.</p>
+      <form method="POST">
+        <input
+          type="text"
+          name="receipt_code"
+          placeholder="Enter RCP receipt code"
+          value="{{ receipt_code }}"
+          required
+        >
+        <button type="submit" class="btn">Verify Vote</button>
+      </form>
+    </div>
+
+    {% if searched %}
+      <div class="card">
+        {% if record %}
+          <h3>Verified</h3>
+          <p>Receipt <strong>{{ record.receipt_code }}</strong> is recorded in the database for the position of <strong>{{ record.position }}</strong>.</p>
+        {% else %}
+          <h3>Not Found</h3>
+          <p>No vote was found matching receipt code <strong>{{ receipt_code }}</strong>. Please check the code and try again.</p>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

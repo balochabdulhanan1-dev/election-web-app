@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin Panel - Election Portal</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <h1>Admin Panel</h1>
+      <div>
+        <a href="{{ url_for('dashboard') }}" class="btn">Dashboard</a>
+        <a href="{{ url_for('results') }}" class="btn">Results</a>
+        <a href="{{ url_for('verify_receipt') }}" class="btn">Verify Receipt</a>
+        <a href="{{ url_for('export_results_csv') }}" class="btn">Download CSV</a>
+        <button id="themeToggle" type="button" class="btn">Dark Mode</button>
+      </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="card">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div class="stats-grid">
+      <div class="card">
+        <p>Election Status</p>
+        <h2><span class="status-pill">{{ status|upper }}</span></h2>
+      </div>
+      <div class="card">
+        <p>Registered Students</p>
+        <h2><span data-count="{{ total_students }}">{{ total_students }}</span></h2>
+      </div>
+      <div class="card">
+        <p>Total Votes Cast</p>
+        <h2><span data-count="{{ total_votes }}">{{ total_votes }}</span></h2>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Voting Controls</h2>
+      <form method="POST" action="{{ url_for('update_status', new_status='open') }}" style="display:inline;">
+        <button type="submit" class="btn">Start / Resume</button>
+      </form>
+      <form method="POST" action="{{ url_for('update_status', new_status='paused') }}" style="display:inline;">
+        <button type="submit" class="btn">Pause</button>
+      </form>
+      <form method="POST" action="{{ url_for('update_status', new_status='closed') }}" style="display:inline;">
+        <button type="submit" class="btn btn-danger">Close</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Election Schedule & Extension</h2>
+      <p>Current End: <strong>{{ ends_at_iso.replace('T', ' ') }}</strong></p>
+
+      <form method="POST" action="{{ url_for('set_end_time') }}">
+        <label>Set Custom End Date & Time:</label>
+        <input type="datetime-local" name="ends_at" value="{{ ends_at_iso }}" required>
+        <button type="submit" class="btn">Save End Time</button>
+      </form>
+
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
+        <form method="POST" action="{{ url_for('extend_time') }}" style="display:inline;">
+          <input type="hidden" name="hours" value="1">
+          <button type="submit" class="btn">+1 Hour</button>
+        </form>
+        <form method="POST" action="{{ url_for('extend_time') }}" style="display:inline;">
+          <input type="hidden" name="hours" value="6">
+          <button type="submit" class="btn">+6 Hours</button>
+        </form>
+        <form method="POST" action="{{ url_for('extend_time') }}" style="display:inline;">
+          <input type="hidden" name="hours" value="24">
+          <button type="submit" class="btn">+24 Hours</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Danger Zone — Reset Election Votes</h2>
+      <p>Removes all cast votes and receipt codes. Candidates, photos, and registered student accounts stay intact.</p>
+      <form
+        method="POST"
+        action="{{ url_for('reset_votes') }}"
+        onsubmit="return confirm('Are you sure you want to permanently delete ALL votes and receipts?');"
+      >
+        <input
+          type="text"
+          name="confirm_reset"
+          placeholder="Type RESET to confirm"
+          pattern="RESET"
+          title="Type RESET in uppercase to confirm"
+          required
+        >
+        <button type="submit" class="btn btn-danger">Reset All Votes</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Add Candidate</h2>
+      <form method="POST" action="{{ url_for('add_candidate') }}" enctype="multipart/form-data">
+        <input type="text" name="name" placeholder="Candidate Name" required>
+        <input type="text" name="roll_no" placeholder="Roll No (e.g. BSCS-22-01)" required>
+        <select name="semester" required>
+          <option value="">Select Semester</option>
+          <option value="1st">1st Semester</option>
+          <option value="2nd">2nd Semester</option>
+          <option value="3rd">3rd Semester</option>
+          <option value="4th">4th Semester</option>
+          <option value="5th">5th Semester</option>
+          <option value="6th">6th Semester</option>
+          <option value="7th">7th Semester</option>
+          <option value="8th">8th Semester</option>
+        </select>
+        <select name="position" required>
+          <option value="President">President</option>
+          <option value="Vice President">Vice President</option>
+          <option value="General Secretary">General Secretary</option>
+        </select>
+        <textarea name="manifesto" placeholder="Manifesto" required></textarea>
+        <label>Candidate Photo (PNG/JPG/WEBP):</label>
+        <input type="file" name="photo" accept="image/*">
+        <button type="submit" class="btn">Save Candidate</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Existing Candidates</h2>
+      {% for c in candidates %}
+        <div class="candidate-row" style="flex-direction: column; align-items: stretch;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div style="display:flex; align-items:center; gap:12px;">
+              {% if c.photo %}
+                <img src="{{ url_for('static', filename='uploads/' + c.photo) }}" alt="{{ c.name }}" class="candidate-avatar">
+              {% endif %}
+              <div>
+                <strong>{{ c.name }}</strong> — {{ c.position }} | Roll No: {{ c.roll_no }} | Semester: {{ c.semester }}
+                <p style="margin:4px 0 0;">{{ c.manifesto }}</p>
+              </div>
+            </div>
+            <form method="POST" action="{{ url_for('delete_candidate', candidate_id=c.id) }}" onsubmit="return confirm('Delete this candidate and their votes?');">
+              <button type="submit" class="btn btn-danger">Delete</button>
+            </form>
+          </div>
+
+          <details style="margin-top:10px;">
+            <summary class="btn" style="display:inline-flex;">Edit Candidate</summary>
+            <form method="POST" action="{{ url_for('edit_candidate', candidate_id=c.id) }}" enctype="multipart/form-data" style="margin-top:10px;">
+              <input type="text" name="name" value="{{ c.name }}" required>
+              <input type="text" name="roll_no" value="{{ c.roll_no }}" required>
+              <select name="semester" required>
+                {% for sem in ['1st','2nd','3rd','4th','5th','6th','7th','8th'] %}
+                  <option value="{{ sem }}" {% if c.semester == sem %}selected{% endif %}>{{ sem }} Semester</option>
+                {% endfor %}
+              </select>
+              <select name="position" required>
+                {% for pos in ['President','Vice President','General Secretary'] %}
+                  <option value="{{ pos }}" {% if c.position == pos %}selected{% endif %}>{{ pos }}</option>
+                {% endfor %}
+              </select>
+              <textarea name="manifesto" required>{{ c.manifesto }}</textarea>
+              <label>Replace Photo (optional):</label>
+              <input type="file" name="photo" accept="image/*">
+              <button type="submit" class="btn">Update Candidate</button>
+            </form>
+          </details>
+        </div>
+      {% else %}
+        <p>No candidates added yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

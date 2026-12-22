@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Dashboard - Election Portal</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <h1>Student Election Dashboard</h1>
+      <div>
+        <a href="{{ url_for('results') }}" class="btn">Results</a>
+        <a href="{{ url_for('verify_receipt') }}" class="btn">Verify Receipt</a>
+        {% if session.get('role') == 'admin' %}
+          <a href="{{ url_for('admin_panel') }}" class="btn">Admin</a>
+        {% endif %}
+        <button id="themeToggle" type="button" class="btn">Dark Mode</button>
+        <a href="{{ url_for('logout') }}" class="btn">Logout</a>
+      </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="card">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <section class="card voter-hero">
+      <div class="voter-meta">
+        <span class="status-pill">{{ status|upper }}</span>
+        <h2>{{ session.get('name') }}</h2>
+        <p>Roll No: <strong>{{ session.get('roll_no') }}</strong> • Semester: <strong>{{ session.get('semester') }}</strong></p>
+      </div>
+      <div class="countdown-box" id="electionCountdown" data-status="{{ status }}" data-ends-at="{{ ends_at }}">
+        Countdown: <strong>Loading...</strong>
+      </div>
+    </section>
+
+    <section class="card ballot-toolbar">
+      <input id="candidateSearch" type="search" placeholder="Search by name, roll no, semester, or manifesto...">
+      <div class="filter-bar">
+        <button type="button" class="filter-chip active" data-position="ALL">All</button>
+        <button type="button" class="filter-chip" data-position="President">President</button>
+        <button type="button" class="filter-chip" data-position="Vice President">Vice President</button>
+        <button type="button" class="filter-chip" data-position="General Secretary">General Secretary</button>
+      </div>
+    </section>
+
+    <div class="ballot-grid">
+      {% for c in candidates %}
+        <article class="card candidate-card ballot-card" data-position="{{ c.position }}">
+          <div class="ballot-header">
+            {% if c.photo %}
+              <img src="{{ url_for('static', filename='uploads/' + c.photo) }}" alt="{{ c.name }}" class="candidate-avatar">
+            {% else %}
+              <div class="candidate-avatar avatar-fallback">{{ c.name[:1]|upper }}</div>
+            {% endif %}
+            <div>
+              <span class="position-tag">{{ c.position }}</span>
+              <h3>{{ c.name }}</h3>
+              <p class="meta-line">{{ c.roll_no }} • {{ c.semester }}</p>
+            </div>
+          </div>
+
+          <p class="manifesto-text">{{ c.manifesto }}</p>
+
+          <div class="ballot-footer">
+            {% if c.position in voted_positions %}
+              <div class="receipt-box">
+                <span class="voted-badge">Voted</span>
+                <strong class="receipt-code">{{ voted_positions[c.position] }}</strong>
+                <button type="button" class="btn copy-receipt-btn" data-receipt="{{ voted_positions[c.position] }}">
+                  Copy Receipt
+                </button>
+              </div>
+            {% elif status == 'open' %}
+              <form method="POST" action="{{ url_for('vote') }}">
+                <input type="hidden" name="candidate_id" value="{{ c.id }}">
+                <button type="submit" class="btn ballot-vote-btn">Cast Vote</button>
+              </form>
+            {% else %}
+              <p class="meta-line">Voting is currently <strong>{{ status }}</strong>.</p>
+            {% endif %}
+          </div>
+        </article>
+      {% else %}
+        <div class="card">No candidates available yet.</div>
+      {% endfor %}
+    </div>
+  </div>
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
